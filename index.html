@@ -396,15 +396,15 @@ $('chips-usuarios').addEventListener('click', e => {
   const b = e.target.closest('button[data-u]'); if (!b) return;
   estado.usuarios.delete(+b.dataset.u); actualizar();
 });
-$('f-limpiar').addEventListener('click', () => {
+function restablecerFiltros() {
   fAnio.value = ''; fMes.value = ''; fMes.disabled = true; ponerRango(null, null);
   estado.tipos = new Set(['usuario', 'anonimo']);
   document.querySelectorAll('#f-tipos input').forEach(i => { i.checked = i.value !== 'bot'; });
   listaNs.querySelectorAll('input').forEach(i => { i.checked = true; });
   estado.ns = null; document.querySelector('#f-ns summary').textContent = 'Todos';
   estado.usuarios.clear();
-  actualizar();
-});
+}
+$('f-limpiar').addEventListener('click', () => { restablecerFiltros(); actualizar(); });
 
 function segmentado(id, clave) {
   $(id).addEventListener('click', e => {
@@ -793,6 +793,10 @@ $('tabla').addEventListener('click', e => {
 });
 
 // ---------- Estado en la URL ----------
+// Cada cambio de filtros añade una entrada al historial del navegador, para poder
+// volver a los filtros anteriores con «atrás». Al cargar la página o al navegar por
+// el historial solo se normaliza la URL, sin añadir entradas.
+let anadirAlHistorial = false;
 function guardarHash() {
   const p = new URLSearchParams();
   if (estado.desde != null) p.set('desde', aISO(estado.desde));
@@ -802,10 +806,17 @@ function guardarHash() {
   if (estado.usuarios.size) p.set('u', [...estado.usuarios].map(u => USU[u]).join('|'));
   if (estado.metrica !== 'ediciones') p.set('medida', estado.metrica);
   if (estado.grupo !== 'auto') p.set('grupo', estado.grupo);
-  history.replaceState(null, '', '#' + p.toString());
+  const hash = '#' + p.toString();
+  if (hash !== location.hash) history[anadirAlHistorial ? 'pushState' : 'replaceState'](null, '', hash);
+  anadirAlHistorial = true;
 }
 function leerHash() {
   const p = new URLSearchParams(location.hash.slice(1));
+  restablecerFiltros();
+  for (const [clave, id, defecto] of [['metrica', 'f-metrica', 'ediciones'], ['grupo', 'f-grupo', 'auto']]) {
+    estado[clave] = defecto;
+    $(id).querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === defecto));
+  }
   if (!p.toString()) return;
   const d = deISO(p.get('desde')), h = deISO(p.get('hasta'));
   ponerRango(d, h != null ? h + 864e5 : null);
@@ -841,6 +852,7 @@ let temporizador;
 addEventListener('resize', () => { clearTimeout(temporizador); temporizador = setTimeout(() => { pintarEvolucion(); pintarNs(); }, 150); });
 leerHash();
 actualizar();
+addEventListener('popstate', () => { anadirAlHistorial = false; leerHash(); actualizar(); });
 })();
 </script>
 </body>
